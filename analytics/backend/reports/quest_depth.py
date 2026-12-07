@@ -21,6 +21,7 @@ PARK_BASIS = {
     "BAKU": 26,
     "BOGOTA-NUESTRO": 17,
     "DUBAI": 32,
+    "HYDERABAD": 0,  # Базис пока не подтверждён.
     "KASPIYSK": 17,
     "MEGA": 18,
     "OMAN": 30,
@@ -185,6 +186,7 @@ def build_standard_table(tasks_map: dict, users_map: dict, parks: list):
     rows = []
     total_tasks = 0
     total_users = 0
+    users_with_basis = 0
     weighted_pei_sum = 0.0
 
     for park in parks:
@@ -202,20 +204,22 @@ def build_standard_table(tasks_map: dict, users_map: dict, parks: list):
         total_tasks += tasks
         total_users += users
         weighted_pei_sum += pei * users
+        if basis > 0:
+            users_with_basis += users
 
         rows.append({
             "Парк": park,
-            "Базис заданий": basis,
+            "Базис заданий": basis if basis > 0 else "н/д",
             "Средняя глубина (заданий)": round(avg_depth, 1),
-            "Индекс охвата (%)": round(pei, 1),
+            "Индекс охвата (%)": round(pei, 1) if basis > 0 else "н/д",
         })
 
     if total_users > 0:
         net_avg_depth = round(total_tasks / total_users, 1)
-        net_pei = round(weighted_pei_sum / total_users, 1)
+        net_pei = round(weighted_pei_sum / users_with_basis, 1) if users_with_basis else "н/д"
     else:
         net_avg_depth = 0.0
-        net_pei = 0.0
+        net_pei = 0.0 if any(PARK_BASIS.get(p, 0) > 0 for p in parks) else "н/д"
 
     summary_row = {
         "Парк": "ИТОГО",
@@ -263,28 +267,28 @@ def generate_quest_depth(date_val: str, period_type: str, selected_parks: list, 
             pei_matrix_rows = []
             for p in parks_to_include:
                 b = PARK_BASIS[p]
-                row = {"Парк": p, "Базис заданий": b}
+                row = {"Парк": p, "Базис заданий": b if b > 0 else "н/д"}
                 for m, t_map, u_map in active_months:
                     col = f"{MONTH_SHORT_RU[m]} {year}"
                     t = t_map.get(p, 0)
                     u = u_map.get(p, 0)
                     val = (t / u / b * 100.0) if (u > 0 and b > 0) else 0.0
-                    row[col] = round(val, 1)
+                    row[col] = round(val, 1) if b > 0 else "н/д"
                 y_t = year_tasks.get(p, 0)
                 y_u = year_users.get(p, 0)
-                row["За год"] = round((y_t / y_u / b * 100.0) if (y_u > 0 and b > 0) else 0.0, 1)
+                row["За год"] = round((y_t / y_u / b * 100.0) if (y_u > 0 and b > 0) else 0.0, 1) if b > 0 else "н/д"
                 pei_matrix_rows.append(row)
 
             pei_summary = {"Парк": "ИТОГО", "Базис заданий": "—"}
             for m, t_map, u_map in active_months:
                 col = f"{MONTH_SHORT_RU[m]} {year}"
-                m_u = sum(u_map.get(p, 0) for p in parks_to_include)
+                m_u = sum(u_map.get(p, 0) for p in parks_to_include if PARK_BASIS.get(p, 0) > 0)
                 w_sum = sum((t_map.get(p, 0) / PARK_BASIS[p]) for p in parks_to_include if PARK_BASIS.get(p, 0) > 0)
-                pei_summary[col] = round(w_sum / m_u * 100.0, 1) if m_u > 0 else 0.0
+                pei_summary[col] = round(w_sum / m_u * 100.0, 1) if m_u > 0 else "н/д"
 
-            tot_y_u = sum(year_users.get(p, 0) for p in parks_to_include)
+            tot_y_u = sum(year_users.get(p, 0) for p in parks_to_include if PARK_BASIS.get(p, 0) > 0)
             w_y_sum = sum((year_tasks.get(p, 0) / PARK_BASIS[p]) for p in parks_to_include if PARK_BASIS.get(p, 0) > 0)
-            pei_summary["За год"] = round(w_y_sum / tot_y_u * 100.0, 1) if tot_y_u > 0 else 0.0
+            pei_summary["За год"] = round(w_y_sum / tot_y_u * 100.0, 1) if tot_y_u > 0 else "н/д"
             pei_matrix_rows.append(pei_summary)
 
             df_pei = pd.DataFrame(pei_matrix_rows)
@@ -295,7 +299,7 @@ def generate_quest_depth(date_val: str, period_type: str, selected_parks: list, 
             depth_matrix_rows = []
             for p in parks_to_include:
                 b = PARK_BASIS[p]
-                row = {"Парк": p, "Базис заданий": b}
+                row = {"Парк": p, "Базис заданий": b if b > 0 else "н/д"}
                 for m, t_map, u_map in active_months:
                     col = f"{MONTH_SHORT_RU[m]} {year}"
                     t = t_map.get(p, 0)
