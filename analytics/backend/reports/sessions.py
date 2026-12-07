@@ -1,16 +1,19 @@
 import requests
+import json
 import pandas as pd
-from backend.reports.common import GRAFANA_URL, DATASOURCE_UID, get_headers, get_time_boundaries, normalize_park_name
+from backend.reports.common import GRAFANA_URL, DATASOURCE_UID, get_headers, get_time_boundaries, normalize_park_name, expand_selected_parks
 from openpyxl.styles import PatternFill, Font, Alignment
 from openpyxl.utils import get_column_letter
 
 def generate_sessions(date_val: str, period_type: str, selected_parks: list, output_path: str, strict_mode: bool = False):
     start_date, stop_date, _ = get_time_boundaries(date_val, period_type)
+    park_filter = " or ".join(f'r["park"] == {json.dumps(p)}' for p in expand_selected_parks(selected_parks)) or "false"
     
     # We group by park, zone, scene, and _measurement to handle games that do not have SessionStart.
     flux_query = f'''
     from(bucket: "Analytics_AvatarBD")
       |> range(start: {start_date}, stop: {stop_date})
+      |> filter(fn: (r) => {park_filter})
       |> filter(fn: (r) => r["_measurement"] == "SessionStart" or r["_measurement"] == "PlayerEnteredInstallation")
       |> filter(fn: (r) => r["_field"] == "value")
       |> filter(fn: (r) => r["zone"] >= "hp" and r["zone"] < "hq")
